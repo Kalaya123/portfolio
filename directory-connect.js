@@ -1,4 +1,3 @@
-
 /* Zunovex public directory: pending submissions + approved public listings. */
 (function () {
   'use strict';
@@ -533,10 +532,27 @@
           }
         }
 
+        // Send the customer confirmation after the application and image uploads succeed.
+        // Email failure must not undo or misreport a successfully saved application.
+        let emailNotice = '';
+        const { error: emailError } = await client.functions.invoke('smart-worker', {
+          body: {
+            event: 'submission_received',
+            submission_id: id
+          }
+        });
+
+        if (emailError) {
+          console.error('Zunovex confirmation email failed:', emailError);
+          emailNotice =
+            ' Your application is saved, but we could not send the confirmation email. Please contact the directory administrator if needed.';
+        }
+
         note.style.color = '#067647';
 
         note.textContent =
-          'Application submitted successfully. It is Pending review and will not appear publicly until approved.';
+          'Application submitted successfully. It is Pending review and will not appear publicly until approved.' +
+          emailNotice;
 
         form.reset();
 
