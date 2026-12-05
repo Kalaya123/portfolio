@@ -1,0 +1,153 @@
+
+(function () {
+  const BUCKET = 'business-images';
+  const MAX_BYTES = 5 * 1024 * 1024;
+  const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
+  const client = window.supabase.createClient(
+    window.ZUNOVEX_SUPABASE_URL,
+    window.ZUNOVEX_SUPABASE_PUBLISHABLE_KEY
+  );
+
+  const byId = id => document.getElementById(id);
+  const safe = value => String(value || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const slug = value => {
+    const s = String(value || '').toLowerCase();
+    if (s.includes('technology') || s.includes('digital')) return 'digital';
+    if (s.includes('food') || s.includes('café') || s.includes('cafe') || s.includes('hospitality')) return 'food';
+    if (s.includes('retail') || s.includes('shop')) return 'retail';
+    if (s.includes('clean') || s.includes('home') || s.includes('repair') || s.includes('local')) return 'local';
+    if (s.includes('health') || s.includes('beauty') || s.includes('wellness')) return 'health';
+    if (s.includes('education') || s.includes('training') || s.includes('coach')) return 'education';
+    if (s.includes('professional') || s.includes('financial')) return 'professional';
+    if (s.includes('creative') || s.includes('media') || s.includes('marketing')) return 'creative';
+    if (s.includes('travel') || s.includes('event')) return 'travel';
+    return 'other';
+  };
+  const countrySlug = value => {
+    const s = String(value || '').toLowerCase();
+    if (s.includes('malaysia')) return 'malaysia';
+    if (s.includes('united kingdom') || s === 'uk' || s.includes('britain')) return 'uk';
+    if (s.includes('united states') || s === 'usa' || s === 'us' || s.includes('america')) return 'us';
+    return 'global';
+  };
+  function imageUrl(path) {
+    if (!path) return Promise.resolve('');
+    if (/^https:\/\//i.test(path)) return Promise.resolve(path);
+    return client.storage.from(BUCKET).createSignedUrl(path, 60 * 60 * 24)
+      .then(({ data, error }) => error ? '' : data.signedUrl);
+  }
+  function cardHtml(row, logo, photo) {
+    const category = slug(row.category);
+    const country = countrySlug(row.country);
+    const image = logo || photo;
+    return `<article class="directory-card" data-category="${category}" data-country="${country}" data-search="${safe([row.business_name,row.category,row.country,row.region,row.service_area,row.description].join(' '))}">
+      ${image ? `<img src="${safe(image)}" alt="${safe(row.business_name)} business image" loading="lazy" style="width:100%;height:150px;object-fit:cover;border-radius:12px">` : ''}
+      <span class="directory-pill">${safe(row.category)}</span><h3>${safe(row.business_name)}</h3>
+      <p>${safe(row.description || '')}</p>
+      <div class="directory-meta">${safe([row.country,row.region,row.service_area].filter(Boolean).join(' · '))}</div>
+      ${row.phone ? `<p><strong>Phone:</strong> ${safe(row.phone)}</p>` : ''}
+      ${row.business_email ? `<p><strong>Email:</strong> ${safe(row.business_email)}</p>` : ''}
+      ${row.website ? `<a class="project-link" href="${safe(row.website)}" target="_blank" rel="noopener noreferrer">Visit website ↗</a>` : ''}
+    </article>`;
+  }
+  async function loadApproved() {
+    const { data, error } = await client.from('approved_businesses').select('*').order('created_at', { ascending: false });
+    if (error) { console.error('Zunovex directory load failed:', error); return; }
+    const targets = [byId('directory-grid'), byId('directory-grid-page')].filter(Boolean);
+    const cards = await Promise.all((data || []).map(async row => {
+      const [logo, photo] = await Promise.all([imageUrl(row.logo_path), imageUrl(row.photo_path)]);
+      return cardHtml(row, logo, photo);
+    }));
+    targets.forEach(grid => { grid.innerHTML = cards.join(''); });
+    ['directory-empty','directory-empty-page'].forEach(id => {
+      const el = byId(id); if (el) el.style.display = cards.length ? 'none' : 'block';
+    });
+    ['directory-search','directory-search-page'].forEach(id => { const el=byId(id); if(el) el.dispatchEvent(new Event('input')); });
+  }
+
+  function validateFile(file, label) {
+    if (!file) return null;
+    if (!ALLOWED.includes(file.type)) return `${label} must be JPG, PNG or WebP.`;
+    if (file.size > MAX_BYTES) return `${label} must be 5 MB or smaller.`;
+    return null;
+  }
+  function ext(file) {
+    const type = file.type.toLowerCase();
+    return type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
+  }
+  async function uploadFile(file, path) {
+    const { error } = await client.storage.from(BUCKET).upload(path, file, { upsert: false, contentType: file.type });
+    if (error) throw error;
+    return path;
+  }
+
+  const form = byId('directory-add-submit-form');
+  if (form) {
+    const logoPicker = byId('add-logo-file');
+    const photoPicker = byId('add-photo-files');
+    if (logoPicker) logoPicker.addEventListener('change', () => { const n=byId('add-logo-file-name'); if(n)n.textContent=logoPicker.files[0]?.name || 'No logo file selected.'; });
+    if (photoPicker) photoPicker.addEventListener('change', () => { const n=byId('add-photo-file-names'); if(n)n.textContent=photoPicker.files[0]?.name || 'No photo file selected.'; });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      const note = form.querySelector('.directory-submit-note');
+      const value = id => (byId(id)?.value || '').trim();
+      const logoFile = logoPicker?.files?.[0] || null;
+      const photoFile = photoPicker?.files?.[0] || null;
+      const logoUrl = value('add-logo-url');
+      const photoUrl = (value('add-photo-urls').split(/\r?\n/).map(s=>s.trim()).filter(Boolean)[0]) || '';
+      if ((!logoFile && !logoUrl) || (!photoFile && !photoUrl)) {
+        note.textContent = 'Please provide one company logo and one business photo. You can upload each file or provide a public image URL.';
+        note.style.color = '#B42318'; return;
+      }
+      const fileError = validateFile(logoFile, 'Logo') || validateFile(photoFile, 'Business photo');
+      if (fileError) { note.textContent=fileError; note.style.color='#B42318'; return; }
+      if (logoUrl && !/^https:\/\//i.test(logoUrl)) { note.textContent='Logo URL must begin with https://'; return; }
+      if (photoUrl && !/^https:\/\//i.test(photoUrl)) { note.textContent='Photo URL must begin with https://'; return; }
+      if (!byId('add-permission')?.checked) { note.textContent='Please confirm you have permission to submit these details and images.'; return; }
+      const id = crypto.randomUUID();
+      const logoPath = logoFile ? `${id}/logo.${ext(logoFile)}` : logoUrl;
+      const photoPath = photoFile ? `${id}/photo.${ext(photoFile)}` : photoUrl;
+      const record = {
+        id,
+        business_name: value('add-business'),
+        country: value('add-country'),
+        region: value('add-state') || null,
+        service_area: value('add-service-area') || null,
+        category: value('add-category'),
+        website: value('add-website') || null,
+        phone: value('add-phone') || null,
+        hours: value('add-hours') || null,
+        business_email: value('add-email'),
+        contact_name: value('add-owner') || null,
+        description: value('add-description'),
+        logo_path: logoPath,
+        photo_path: photoPath,
+        status: 'pending'
+      };
+      button.disabled = true; button.textContent = 'Submitting…';
+      note.style.color = '#39445F'; note.textContent = 'Saving your application and uploading images. Please keep this page open.';
+      try {
+        const { error: insertError } = await client.from('business_submissions').insert(record);
+        if (insertError) throw insertError;
+        if (logoFile) await uploadFile(logoFile, logoPath);
+        if (photoFile) await uploadFile(photoFile, photoPath);
+        note.style.color = '#067647';
+        note.textContent = 'Application submitted successfully! Your listing is Pending review and will not appear publicly until approved.';
+        form.reset();
+        if (byId('add-logo-file-name')) byId('add-logo-file-name').textContent='No logo file selected.';
+        if (byId('add-photo-file-names')) byId('add-photo-file-names').textContent='No photo file selected.';
+      } catch (error) {
+        console.error('Zunovex submission failed:', error);
+        note.style.color = '#B42318';
+        note.textContent = 'We could not complete the submission: ' + (error.message || 'Please try again or contact Zunovex.');
+      } finally {
+        button.disabled = false; button.textContent = 'Submit business for review ↗';
+      }
+    });
+  }
+
+  // Public directory loads approved entries only.
+  loadApproved();
+  window.ZUNOVEX_DIRECTORY_CLIENT = client;
+})();
