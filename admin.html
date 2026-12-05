@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Zunovex Directory Admin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8fc;color:#0A1F44;font:16px/1.5 Inter,system-ui,Arial,sans-serif}.wrap{width:min(1100px,92%);margin:40px auto}.panel{background:#fff;border:1px solid #D8E1EC;border-radius:18px;padding:24px;box-shadow:0 8px 28px #182a7308;margin:18px 0}h1,h2,h3{line-height:1.2}h1{margin:0 0 8px}p{color:#4A5568}.field{display:grid;gap:6px;margin:12px 0}input{font:inherit;padding:12px;border:1px solid #D8E1EC;border-radius:10px;width:100%}button,.btn{font:inherit;font-weight:750;border:0;border-radius:999px;padding:11px 17px;background:#2447F5;color:white;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button:disabled{opacity:.6;cursor:wait}.secondary{background:#eef2ff;color:#0A1F44}.danger{background:#b42318}.success{background:#067647}.hidden{display:none!important}.muted{color:#667085;font-size:.9rem}.status{font-weight:800;text-transform:uppercase;font-size:.75rem;letter-spacing:.05em}.pending{color:#B54708}.approved{color:#067647}.rejected{color:#B42318}.cards{display:grid;gap:14px}.item{border:1px solid #D8E1EC;border-radius:14px;padding:18px;display:grid;grid-template-columns:150px 1fr;gap:18px}.photos{display:grid;gap:8px;align-content:start}.photos img{width:100%;height:110px;object-fit:cover;border-radius:10px;background:#f1f3f8}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.error{color:#b42318}.success-text{color:#067647}.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}@media(max-width:650px){.item{grid-template-columns:1fr}.photos{grid-template-columns:1fr 1fr}.wrap{margin:20px auto}.panel{padding:18px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a href="index.html#directory" class="btn secondary">← Public directory</a>
+  <h1 style="margin-top:22px">Zunovex Directory Admin</h1>
+  <p>Private review area. Sign in with the administrator account that has been registered in the Zunovex project.</p>
+
+  <section id="login-panel" class="panel">
+    <h2>Administrator login</h2>
+    <form id="login-form">
+      <label class="field">Email address<input id="admin-email" type="email" required autocomplete="username"></label>
+      <label class="field">Password<input id="admin-password" type="password" required autocomplete="current-password"></label>
+      <button id="login-button" type="submit">Sign in</button>
+      <p id="login-message" class="muted" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section id="dashboard" class="hidden">
+    <div class="panel topbar">
+      <div><h2 style="margin:0">Business applications</h2><p id="admin-identity" class="muted" style="margin:5px 0 0"></p></div>
+      <button id="sign-out" class="secondary" type="button">Sign out</button>
+    </div>
+    <div class="panel">
+      <div class="topbar"><h3 style="margin:0">Pending review</h3><button id="refresh" class="secondary" type="button">Refresh</button></div>
+      <p id="dashboard-message" class="muted" role="status" aria-live="polite"></p>
+      <div id="applications" class="cards"></div>
+    </div>
+    <div class="panel"><h3>Previously reviewed</h3><div id="reviewed" class="cards"></div></div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+<script>
+(function () {
+  'use strict';
+  const BUCKET = 'business-images';
+  const $ = id => document.getElementById(id);
+  if (!window.supabase || !window.ZUNOVEX_SUPABASE_URL || !window.ZUNOVEX_SUPABASE_PUBLISHABLE_KEY) {
+    $('login-message').textContent = 'The Supabase connection configuration is missing.';
+    return;
+  }
+  const client = window.supabase.createClient(window.ZUNOVEX_SUPABASE_URL, window.ZUNOVEX_SUPABASE_PUBLISHABLE_KEY);
+
+  function safeWebsite(raw) {
+    if (!raw) return '';
+    try { const url = new URL(raw); return url.protocol === 'https:' ? url.href : ''; }
+    catch (_) { return ''; }
+  }
+  async function signedImage(path) {
+    if (!path) return '';
+    const external = safeWebsite(path);
+    if (external) return external;
+    const { data, error } = await client.storage.from(BUCKET).createSignedUrl(path, 3600);
+    return error ? '' : (data && data.signedUrl) || '';
+  }
+  function node(tag, text, className) {
+    const el = document.createElement(tag);
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    if (className) el.className = className;
+    return el;
+  }
+  function addDetail(parent, label, value) {
+    const line = document.createElement('p');
+    const strong = node('strong', label + ': ');
+    line.appendChild(strong);
+    line.appendChild(document.createTextNode(value || '—'));
+    parent.appendChild(line);
+  }
+  async function renderRow(row) {
+    const article = node('article', null, 'item');
+    const photos = node('div', null, 'photos');
+    const [logo, photo] = await Promise.all([signedImage(row.logo_path), signedImage(row.photo_path)]);
+    [[logo, 'Business logo'], [photo, 'Business photo']].forEach(([src, alt]) => {
+      if (!src) return;
+      const img = node('img'); img.src = src; img.alt = alt; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; photos.appendChild(img);
+    });
+    article.appendChild(photos);
+
+    const body = node('div');
+    body.appendChild(node('h3', row.business_name));
+    body.appendChild(node('div', row.status, 'status ' + row.status));
+    addDetail(body, 'Category', row.category);
+    addDetail(body, 'Location', [row.country, row.region, row.service_area].filter(Boolean).join(' · '));
+    addDetail(body, 'Phone', row.phone);
+    addDetail(body, 'Email', row.business_email);
+    const websiteLine = node('p');
+    websiteLine.appendChild(node('strong', 'Website: '));
+    const website = safeWebsite(row.website);
+    if (website) { const a = node('a', website); a.href = website; a.target = '_blank'; a.rel = 'noopener noreferrer'; websiteLine.appendChild(a); }
+    else websiteLine.appendChild(document.createTextNode('—'));
+    body.appendChild(websiteLine);
+    addDetail(body, 'Hours', row.hours);
+    addDetail(body, 'Contact person', row.contact_name);
+    body.appendChild(node('p', row.description || ''));
+    body.appendChild(node('p', 'Submitted: ' + (row.created_at ? new Date(row.created_at).toLocaleString() : 'Unknown'), 'muted'));
+
+    const actions = node('div', null, 'actions');
+    if (row.status === 'pending') {
+      const approve = node('button', 'Approve', 'success'); approve.type = 'button'; approve.dataset.action = 'approve'; approve.dataset.id = row.id;
+      const reject = node('button', 'Reject', 'danger'); reject.type = 'button'; reject.dataset.action = 'reject'; reject.dataset.id = row.id;
+      actions.append(approve, reject);
+    } else {
+      const pending = node('button', 'Return to pending', 'secondary'); pending.type = 'button'; pending.dataset.action = 'pending'; pending.dataset.id = row.id;
+      actions.appendChild(pending);
+    }
+
+    // Permanent deletion is available for pending, approved, and rejected records.
+    const remove = node('button', 'Delete business', 'danger');
+    remove.type = 'button';
+    remove.dataset.action = 'delete';
+    remove.dataset.id = row.id;
+    actions.appendChild(remove);
+    body.appendChild(actions);
+    article.appendChild(body);
+    return article;
+  }
+
+  async function loadApplications() {
+    $('dashboard-message').textContent = 'Loading applications…';
+    const { data, error } = await client.from('business_submissions').select('*').order('created_at', { ascending: false });
+    if (error) { $('dashboard-message').textContent = 'Could not load applications: ' + error.message; return; }
+    const rows = data || [];
+    const pending = rows.filter(row => row.status === 'pending');
+    const reviewed = rows.filter(row => row.status !== 'pending');
+    const pendingCards = await Promise.all(pending.map(renderRow));
+    const reviewedCards = await Promise.all(reviewed.map(renderRow));
+    $('applications').replaceChildren(...pendingCards);
+    $('reviewed').replaceChildren(...reviewedCards);
+    if (!pendingCards.length) $('applications').appendChild(node('p', 'No pending applications.', 'muted'));
+    if (!reviewedCards.length) $('reviewed').appendChild(node('p', 'No reviewed applications yet.', 'muted'));
+    $('dashboard-message').textContent = pending.length + ' pending · ' + reviewed.length + ' reviewed';
+  }
+
+  async function verifyAdmin(user) {
+    const { data, error } = await client.rpc('is_directory_admin');
+    if (error || data !== true) {
+      await client.auth.signOut();
+      $('dashboard').classList.add('hidden');
+      $('login-panel').classList.remove('hidden');
+      $('login-message').textContent = 'This account is not registered as a Zunovex administrator.';
+      return false;
+    }
+    $('login-panel').classList.add('hidden');
+    $('dashboard').classList.remove('hidden');
+    $('admin-identity').textContent = 'Signed in as ' + (user.email || 'administrator');
+    await loadApplications();
+    return true;
+  }
+
+  $('login-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $('login-button'); button.disabled = true;
+    $('login-message').textContent = 'Signing in…';
+    const { data, error } = await client.auth.signInWithPassword({
+      email: $('admin-email').value.trim(),
+      password: $('admin-password').value
+    });
+    button.disabled = false;
+    if (error) { $('login-message').textContent = error.message; return; }
+    await verifyAdmin(data.user);
+  });
+
+  async function handleAction(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+
+    const id = button.dataset.id;
+    const action = button.dataset.action;
+
+    if (action === 'delete') {
+      const confirmed = window.confirm(
+        'Permanently delete this business and its uploaded logo/photo? This cannot be undone.'
+      );
+      if (!confirmed) return;
+
+      button.disabled = true;
+
+      try {
+        // Read only the selected business and its own uploaded-file paths.
+        const { data: business, error: fetchError } = await client
+          .from('business_submissions')
+          .select('id, business_name, logo_path, photo_path')
+          .eq('id', id)
+          .single();
+
+        if (fetchError || !business) {
+          window.alert('Could not find this business: ' +
+            (fetchError ? fetchError.message : 'Record not found.'));
+          button.disabled = false;
+          return;
+        }
+
+        // Only remove files whose paths belong to this business's own folder.
+        const paths = [business.logo_path, business.photo_path].filter(path =>
+          typeof path === 'string' &&
+          path.length > 0 &&
+          path.startsWith(id + '/') &&
+          !path.includes('..')
+        );
+
+        // Delete the selected database row. The existing admin RLS policy must allow this.
+        const { data: deletedRows, error: deleteError } = await client
+          .from('business_submissions')
+          .delete()
+          .eq('id', id)
+          .select('id');
+
+        if (deleteError) {
+          window.alert('Could not delete the business record: ' + deleteError.message);
+          button.disabled = false;
+          return;
+        }
+
+        if (!deletedRows || deletedRows.length !== 1) {
+          window.alert(
+            'No business record was deleted. Check that your administrator account has delete permission.'
+          );
+          button.disabled = false;
+          return;
+        }
+
+        // Remove only the uploaded logo/photo paths recorded for this business.
+        if (paths.length) {
+          const { error: storageError } = await client.storage
+            .from(BUCKET)
+            .remove(paths);
+
+          if (storageError) {
+            await loadApplications();
+            window.alert(
+              'The business record was deleted, but its uploaded image files could not be removed: ' +
+              storageError.message +
+              '. Please remove only this business folder from the business-images bucket.'
+            );
+            return;
+          }
+        }
+
+        await loadApplications();
+        window.alert('"' + business.business_name + '" and its recorded uploaded images were deleted.');
+      } catch (error) {
+        window.alert('Delete failed: ' + (error && error.message ? error.message : String(error)));
+        button.disabled = false;
+      }
+      return;
+    }
+
+    const status = action === 'approve'
+      ? 'approved'
+      : action === 'reject'
+        ? 'rejected'
+        : 'pending';
+
+    if (action === 'reject' &&
+        !window.confirm('Reject this business application?')) return;
+    if (action === 'approve' &&
+        !window.confirm('Approve this business and publish it in the public directory?')) return;
+
+    button.disabled = true;
+
+    const { error } = await client.from('business_submissions')
+      .update({ status: status, updated_at: new Date().toISOString() }).eq('id', id);
+
+    if (error) {
+      window.alert('Could not update application: ' + error.message);
+      button.disabled = false;
+      return;
+    }
+
+    await loadApplications();
+  }
+  $('applications').addEventListener('click', handleAction);
+  $('reviewed').addEventListener('click', handleAction);
+  $('refresh').addEventListener('click', loadApplications);
+  $('sign-out').addEventListener('click', async () => {
+    await client.auth.signOut();
+    $('dashboard').classList.add('hidden');
+    $('login-panel').classList.remove('hidden');
+    $('admin-password').value = '';
+    $('login-message').textContent = 'You have signed out.';
+  });
+
+  client.auth.getSession().then(async ({ data, error }) => {
+    if (error) { $('login-message').textContent = error.message; return; }
+    if (data.session) await verifyAdmin(data.session.user);
+  });
+})();
+</script>
+</body>
+</html>
