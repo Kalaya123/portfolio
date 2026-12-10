@@ -342,11 +342,6 @@
   'Job email notification failed:',
   notificationError
 );
-
-console.error(
-  'Email error details:',
-  await notificationError.context?.text?.()
-);
               notificationWarning =
                 ' The job was saved, but email notifications could not be sent.';
             }
