@@ -1,3 +1,4 @@
+
 /* Zunovex Global Jobs: public listing, search and employer submissions */
 (function () {
   'use strict';
@@ -114,7 +115,8 @@
       const companyWebsite = urlOK(job.company_website);
       const email = clean(job.application_email);
 
-      // Keep the existing Apply Now behaviour unchanged.
+      // Apply Now: use application URL when supplied.
+      // Otherwise, use the employer's application email.
       const applyButton = applicationLink
         ? `<a class="btn" href="${esc(applicationLink)}" target="_blank" rel="noopener noreferrer">Apply Now</a>`
         : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -134,15 +136,25 @@
       return `
         <article class="card">
           <h3>${esc(job.job_title)}</h3>
+
           <div class="muted">
-            ${companyWebsite
-              ? `<a href="${esc(companyWebsite)}" target="_blank" rel="noopener noreferrer">${esc(job.company_name)}</a>`
-              : esc(job.company_name)}
+            ${esc(job.company_name)}
           </div>
+
+          ${companyWebsite
+            ? `<p><a href="${esc(companyWebsite)}" target="_blank" rel="noopener noreferrer">Open website</a></p>`
+            : ''}
+
           <div class="tags">${tags}</div>
+
           ${job.salary_text ? `<p><strong>Salary:</strong> ${esc(job.salary_text)}</p>` : ''}
+
           <div class="desc">${esc(job.description)}</div>
-          ${job.requirements ? `<p class="desc"><strong>Requirements</strong><br>${esc(job.requirements)}</p>` : ''}
+
+          ${job.requirements
+            ? `<p class="desc"><strong>Requirements</strong><br>${esc(job.requirements)}</p>`
+            : ''}
+
           <div class="cardfoot">
             <small class="muted">Posted ${job.created_at ? new Date(job.created_at).toLocaleDateString() : 'recently'}</small>
             ${applyButton}
