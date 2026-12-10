@@ -323,7 +323,6 @@
           .single();
 
         if (error) throw error;
-        console.log('Job ID returned by Supabase:', data.id);
 
         // The job is saved successfully. Send notifications separately.
         let notificationWarning = '';
