@@ -1,5 +1,3 @@
-
-
 /* Zunovex Global Jobs: public listing, search and employer submissions */
 (function () {
   'use strict';
@@ -26,7 +24,11 @@
   };
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
   }[char]));
 
   const urlOK = value => {
@@ -42,7 +44,9 @@
   if (!window.supabase ||
       !window.ZUNOVEX_SUPABASE_URL ||
       !window.ZUNOVEX_SUPABASE_PUBLISHABLE_KEY) {
-    if (grid) grid.innerHTML = '<div class="empty">Supabase configuration could not be loaded.</div>';
+    if (grid) {
+      grid.innerHTML = '<div class="empty">Supabase configuration could not be loaded.</div>';
+    }
     if (submit) submit.disabled = true;
     return;
   }
@@ -54,14 +58,16 @@
 
   let jobs = [];
 
-  function render() {
-    const keyword = normalise($('q').value);
-    const country = normalise($('country').value);
-    const location = normalise($('location-filter').value);
-    const category = normalise($('category').value);
+  // Search filters are applied only when Search Jobs is clicked.
+  let activeFilters = {
+    keyword: '',
+    country: '',
+    location: '',
+    category: ''
+  };
 
+  function render() {
     const rows = jobs.filter(job => {
-      // Search across all relevant job information.
       const searchableText = [
         job.job_title,
         job.company_name,
@@ -75,16 +81,31 @@
         job.requirements
       ].map(normalise).join(' ');
 
-      return (!keyword || searchableText.includes(keyword)) &&
-        (!country || normalise(job.country).includes(country)) &&
-        (!location || normalise(job.job_location).includes(location)) &&
-        (!category || normalise(job.category) === category);
+      return (
+        (!activeFilters.keyword ||
+          searchableText.includes(activeFilters.keyword)) &&
+
+        (!activeFilters.country ||
+          normalise(job.country).includes(activeFilters.country)) &&
+
+        (!activeFilters.location ||
+          normalise(job.job_location).includes(activeFilters.location)) &&
+
+        (!activeFilters.category ||
+          normalise(job.category) === activeFilters.category)
+      );
     });
 
-    count.textContent = rows.length + ' approved job' + (rows.length === 1 ? '' : 's');
+    if (count) {
+      count.textContent =
+        rows.length + ' approved job' + (rows.length === 1 ? '' : 's');
+    }
+
+    if (!grid) return;
 
     if (!rows.length) {
-      grid.innerHTML = '<div class="empty">No matching approved jobs found. Try another search.</div>';
+      grid.innerHTML =
+        '<div class="empty">No matching approved jobs found. Try another search.</div>';
       return;
     }
 
@@ -93,6 +114,7 @@
       const companyWebsite = urlOK(job.company_website);
       const email = clean(job.application_email);
 
+      // Keep the existing Apply Now behaviour unchanged.
       const applyButton = applicationLink
         ? `<a class="btn" href="${esc(applicationLink)}" target="_blank" rel="noopener noreferrer">Apply Now</a>`
         : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -100,8 +122,14 @@
           : '';
 
       const tags = [
-        job.country, job.job_location, job.category, job.job_type, job.work_mode
-      ].filter(Boolean).map(value => `<span class="tag">${esc(value)}</span>`).join('');
+        job.country,
+        job.job_location,
+        job.category,
+        job.job_type,
+        job.work_mode
+      ].filter(Boolean)
+        .map(value => `<span class="tag">${esc(value)}</span>`)
+        .join('');
 
       return `
         <article class="card">
@@ -123,6 +151,33 @@
     }).join('');
   }
 
+  function applySearch() {
+    activeFilters = {
+      keyword: normalise($('q')?.value),
+      country: normalise($('country')?.value),
+      location: normalise($('location-filter')?.value),
+      category: normalise($('category')?.value)
+    };
+
+    render();
+  }
+
+  function clearSearch() {
+    ['q', 'country', 'location-filter', 'category'].forEach(id => {
+      const field = $(id);
+      if (field) field.value = '';
+    });
+
+    activeFilters = {
+      keyword: '',
+      country: '',
+      location: '',
+      category: ''
+    };
+
+    render();
+  }
+
   async function load() {
     try {
       const { data, error } = await client
@@ -140,85 +195,135 @@
       render();
     } catch (error) {
       console.error(error);
-      count.textContent = 'Unable to load jobs';
-      grid.innerHTML = '<div class="empty">Job listings could not be loaded. Please try again later.</div>';
-      msg($('job-message'), 'Could not connect to the job listings: ' + error.message, 'err');
+
+      if (count) count.textContent = 'Unable to load jobs';
+
+      if (grid) {
+        grid.innerHTML =
+          '<div class="empty">Job listings could not be loaded. Please try again later.</div>';
+      }
+
+      msg(
+        $('job-message'),
+        'Could not connect to the job listings: ' + error.message,
+        'err'
+      );
     }
   }
 
-  ['q', 'location-filter'].forEach(id => {
-    $(id).addEventListener('input', render);
-    $(id).addEventListener('change', render);
-  });
+  // Search button: apply the selected filters.
+  const searchButton = $('jobs-search-button');
+  if (searchButton) {
+    searchButton.addEventListener('click', applySearch);
+  }
 
-  ['country', 'category'].forEach(id => {
-    $(id).addEventListener('change', render);
-  });
+  // Clear button: reset all available search fields.
+  const clearButton = $('jobs-clear-button');
+  if (clearButton) {
+    clearButton.addEventListener('click', clearSearch);
+  }
 
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    hide($('submit-message'));
+  // Allow Enter in the keyword field to run the search.
+  const keywordField = $('q');
+  if (keywordField) {
+    keywordField.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        applySearch();
+      }
+    });
+  }
 
-    const email = clean($('application-email').value);
-    const applicationUrl = clean($('application-url').value);
-    const companyWebsite = clean($('company-website').value);
-    const selectedCategory = clean($('job-category').value);
+  if (form) {
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      hide($('submit-message'));
 
-    if (!email && !applicationUrl) {
-      msg($('submit-message'), 'Please provide an application email or application link.', 'err');
-      return;
-    }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      msg($('submit-message'), 'Enter a valid application email.', 'err');
-      return;
-    }
-    if (applicationUrl && !urlOK(applicationUrl)) {
-      msg($('submit-message'), 'Application link must begin with http:// or https://.', 'err');
-      return;
-    }
-    if (companyWebsite && !urlOK(companyWebsite)) {
-      msg($('submit-message'), 'Company website must begin with http:// or https://.', 'err');
-      return;
-    }
+      const email = clean($('application-email')?.value);
+      const applicationUrl = clean($('application-url')?.value);
+      const companyWebsite = clean($('company-website')?.value);
+      const selectedCategory = clean($('job-category')?.value);
 
-    const record = {
-      job_title: clean($('job-title').value),
-      company_name: clean($('company-name').value),
-      country: clean($('job-country').value),
-      job_location: clean($('job-location').value) || null,
-      category: selectedCategory || null,
-      job_type: clean($('job-type').value) || null,
-      work_mode: clean($('work-mode').value) || null,
-      salary_text: clean($('salary').value) || null,
-      description: clean($('description').value),
-      requirements: clean($('requirements').value) || null,
-      application_email: email || null,
-      application_url: applicationUrl || null,
-      company_website: companyWebsite || null,
-      status: 'pending'
-    };
+      if (!email && !applicationUrl) {
+        msg(
+          $('submit-message'),
+          'Please provide an application email or application link.',
+          'err'
+        );
+        return;
+      }
 
-    submit.disabled = true;
-    submit.textContent = 'Submitting…';
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        msg($('submit-message'), 'Enter a valid application email.', 'err');
+        return;
+      }
 
-    try {
-      const { error } = await client.from('job_listings').insert([record]);
-      if (error) throw error;
+      if (applicationUrl && !urlOK(applicationUrl)) {
+        msg(
+          $('submit-message'),
+          'Application link must begin with http:// or https://.',
+          'err'
+        );
+        return;
+      }
 
-      form.reset();
-      msg(
-        $('submit-message'),
-        'Thank you. Your job submission has been received and is Pending manual review. It will appear publicly only after approval.',
-        'ok'
-      );
-    } catch (error) {
-      console.error(error);
-      msg($('submit-message'), 'Submission failed: ' + error.message, 'err');
-    } finally {
-      submit.disabled = false;
-      submit.textContent = 'Submit Job for Review';
-    }
-  });
+      if (companyWebsite && !urlOK(companyWebsite)) {
+        msg(
+          $('submit-message'),
+          'Company website must begin with http:// or https://.',
+          'err'
+        );
+        return;
+      }
+
+      const record = {
+        job_title: clean($('job-title')?.value),
+        company_name: clean($('company-name')?.value),
+        country: clean($('job-country')?.value),
+        job_location: clean($('job-location')?.value) || null,
+        category: selectedCategory || null,
+        job_type: clean($('job-type')?.value) || null,
+        work_mode: clean($('work-mode')?.value) || null,
+        salary_text: clean($('salary')?.value) || null,
+        description: clean($('description')?.value),
+        requirements: clean($('requirements')?.value) || null,
+        application_email: email || null,
+        application_url: applicationUrl || null,
+        company_website: companyWebsite || null,
+        status: 'pending'
+      };
+
+      submit.disabled = true;
+      submit.textContent = 'Submitting…';
+
+      try {
+        const { error } = await client
+          .from('job_listings')
+          .insert([record]);
+
+        if (error) throw error;
+
+        form.reset();
+
+        msg(
+          $('submit-message'),
+          'Thank you. Your job submission has been received and is Pending manual review. It will appear publicly only after approval.',
+          'ok'
+        );
+      } catch (error) {
+        console.error(error);
+
+        msg(
+          $('submit-message'),
+          'Submission failed: ' + error.message,
+          'err'
+        );
+      } finally {
+        submit.disabled = false;
+        submit.textContent = 'Submit Job for Review';
+      }
+    });
+  }
 
   load();
 })();
