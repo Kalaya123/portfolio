@@ -1,5 +1,4 @@
 
-
 /* Zunovex Global Jobs shared styles */
 
 :root {
@@ -95,6 +94,36 @@ a {
 .btn:disabled {
   opacity: .55;
   cursor: wait;
+}
+
+/* Public job search buttons */
+
+#jobs-search-button,
+#jobs-clear-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+#jobs-search-button svg {
+  flex-shrink: 0;
+}
+
+#jobs-search-button:hover {
+  background: #1939D8;
+}
+
+#jobs-clear-button:hover {
+  background: #F2AD00;
+}
+
+#jobs-search-button:focus-visible,
+#jobs-clear-button:focus-visible {
+  outline: 3px solid #2447F566;
+  outline-offset: 3px;
 }
 
 .hero {
