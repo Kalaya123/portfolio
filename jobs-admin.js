@@ -233,6 +233,40 @@
       return;
     }
 
+    // Send an employer notification after approval or rejection.
+    // Returning a job to pending does not trigger an email.
+    if (status === 'approved' || status === 'rejected') {
+      try {
+        const { error: notificationError } =
+          await client.functions.invoke('smart-worker', {
+            body: {
+              event: 'job_status_changed',
+              submission_id: id
+            }
+          });
+
+        if (notificationError) {
+          console.error(
+            'Job status email notification failed:',
+            notificationError
+          );
+
+          alert(
+            'The job status was updated, but the employer email notification could not be sent.'
+          );
+        }
+      } catch (notificationError) {
+        console.error(
+          'Job status email notification failed:',
+          notificationError
+        );
+
+        alert(
+          'The job status was updated, but the employer email notification could not be sent.'
+        );
+      }
+    }
+
     await load();
   });
 
@@ -271,3 +305,4 @@
     }
   });
 })();
+
