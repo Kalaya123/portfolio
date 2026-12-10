@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Global Jobs Admin | Zunovex</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8fc;color:#0A1F44;font:16px/1.5 Inter,system-ui,Arial,sans-serif}.wrap{width:min(1100px,92%);margin:36px auto}.panel{background:#fff;border:1px solid #D8E1EC;border-radius:16px;padding:22px;margin:16px 0;box-shadow:0 8px 28px #182a7308}h1,h2,h3{line-height:1.2}.muted{color:#667085;font-size:.92rem}.field{display:grid;gap:6px;margin:12px 0}input{font:inherit;padding:12px;border:1px solid #D8E1EC;border-radius:9px;width:100%}button,.btn{font:inherit;font-weight:750;border:0;border-radius:9px;padding:10px 15px;background:#2447F5;color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}button:disabled{opacity:.55;cursor:wait}.secondary{background:#eef2ff;color:#0A1F44}.danger{background:#b42318}.success{background:#067647}.hidden{display:none!important}.status{font-size:12px;font-weight:850;text-transform:uppercase}.pending{color:#B54708}.approved{color:#067647}.rejected{color:#B42318}.item{border:1px solid #D8E1EC;border-radius:12px;padding:17px;margin:12px 0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.error{color:#b42318}.success-text{color:#067647}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.tabs button.active{background:#0A1F44}.notice{padding:12px;border-radius:9px;background:#f4f6fa;color:#39445F;white-space:pre-wrap}@media(max-width:600px){.wrap{margin:18px auto}.panel{padding:16px}}
+</style>
+</head>
+<body><main class="wrap">
+<a href="jobs.html" class="btn secondary">← Public Global Jobs</a>
+<h1 style="margin-top:22px">Zunovex Global Jobs Admin</h1>
+<p class="muted">Private review area. Only an account recognised by the existing Zunovex administrator check can manage job submissions.</p>
+<section id="login-panel" class="panel"><h2>Administrator login</h2>
+<form id="login-form"><label class="field">Email address<input id="admin-email" type="email" required autocomplete="username"></label><label class="field">Password<input id="admin-password" type="password" required autocomplete="current-password"></label><button id="login-button" type="submit">Sign in</button><p id="login-message" class="muted" role="status"></p></form></section>
+<section id="dashboard" class="hidden">
+<div class="panel top"><div><h2 style="margin:0">Job submissions</h2><p id="identity" class="muted"></p></div><div class="actions"><button id="refresh" class="secondary" type="button">Refresh</button><button id="sign-out" class="secondary" type="button">Sign out</button></div></div>
+<div class="panel"><div class="tabs"><button class="active" data-filter="pending" type="button">Pending</button><button class="secondary" data-filter="approved" type="button">Approved</button><button class="secondary" data-filter="rejected" type="button">Rejected</button><button class="secondary" data-filter="all" type="button">All</button></div><p id="dashboard-message" class="muted" role="status"></p><div id="job-items"></div></div>
+</section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script>
+<script>
+(function(){
+'use strict';const $=id=>document.getElementById(id);
+if(!window.supabase||!window.ZUNOVEX_SUPABASE_URL||!window.ZUNOVEX_SUPABASE_PUBLISHABLE_KEY){$('login-message').textContent='Supabase configuration is missing.';return}
+const client=window.supabase.createClient(window.ZUNOVEX_SUPABASE_URL,window.ZUNOVEX_SUPABASE_PUBLISHABLE_KEY);
+let rows=[],filter='pending';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeLink=s=>{try{const u=new URL(s);return ['https:','http:'].includes(u.protocol)?u.href:''}catch{return ''}};
+function detail(label,value){return value?`<p><strong>${label}:</strong> ${esc(value)}</p>`:''}
+async function load(){
+$('dashboard-message').textContent='Loading job submissions…';
+const {data,error}=await client.from('job_listings').select('*').order('created_at',{ascending:false});
+if(error){$('dashboard-message').textContent='Could not load jobs: '+error.message;return}
+rows=data||[];render();
+}
+function render(){
+const list=filter==='all'?rows:rows.filter(r=>r.status===filter);
+$('dashboard-message').textContent=list.length+' '+filter+' job submission(s).';
+if(!list.length){$('job-items').innerHTML='<p class="muted">No jobs in this section.</p>';return}
+$('job-items').innerHTML=list.map(j=>{
+const app=safeLink(j.application_url),web=safeLink(j.company_website);
+const actions=(j.status==='pending'?`<button class="success" data-action="approved" data-id="${esc(j.id)}">Approve</button><button class="danger" data-action="rejected" data-id="${esc(j.id)}">Reject</button>`:`<button class="secondary" data-action="pending" data-id="${esc(j.id)}">Return to pending</button>`)+`<button class="danger" data-action="delete" data-id="${esc(j.id)}">Delete Job</button>`;
+return `<article class="item"><div class="top"><h3>${esc(j.job_title)}</h3><span class="status ${esc(j.status)}">${esc(j.status)}</span></div><p><strong>${esc(j.company_name)}</strong></p>${detail('Country',j.country)}${detail('Location',j.job_location)}${detail('Category',j.category)}${detail('Employment type',j.job_type)}${detail('Work mode',j.work_mode)}${detail('Salary',j.salary_text)}${detail('Application email',j.application_email)}${app?`<p><strong>Application link:</strong> <a href="${esc(app)}" target="_blank" rel="noopener noreferrer">Open link</a></p>`:''}${web?`<p><strong>Company website:</strong> <a href="${esc(web)}" target="_blank" rel="noopener noreferrer">Open website</a></p>`:''}<p><strong>Description:</strong></p><div style="white-space:pre-wrap">${esc(j.description)}</div>${j.requirements?`<p><strong>Requirements:</strong></p><div style="white-space:pre-wrap">${esc(j.requirements)}</div>`:''}<p class="muted">Submitted: ${j.created_at?new Date(j.created_at).toLocaleString():'Unknown'}</p><div class="actions">${actions}</div></article>`;
+}).join('');
+}
+async function verify(user){
+const {data,error}=await client.rpc('is_directory_admin');
+if(error||data!==true){await client.auth.signOut();$('login-message').textContent='This account is not registered as a Zunovex administrator.';return false}
+$('login-panel').classList.add('hidden');$('dashboard').classList.remove('hidden');$('identity').textContent='Signed in as '+(user.email||'administrator');await load();return true;
+}
+$('login-form').addEventListener('submit',async e=>{e.preventDefault();const b=$('login-button');b.disabled=true;$('login-message').textContent='Signing in…';const {data,error}=await client.auth.signInWithPassword({email:$('admin-email').value.trim(),password:$('admin-password').value});b.disabled=false;if(error){$('login-message').textContent=error.message;return}await verify(data.user)});
+$('job-items').addEventListener('click',async e=>{
+const b=e.target.closest('button[data-action]');if(!b)return;
+const status=b.dataset.action,id=b.dataset.id;
+if(status==='approved'&&!confirm('Approve this job and publish it on the public Global Jobs page?'))return;
+if(status==='rejected'&&!confirm('Reject this job submission?'))return;
+if(status==='delete'&&!confirm('Permanently delete this job listing? This action cannot be undone.'))return;
+b.disabled=true;
+const result=status==='delete'
+ ? await client.from('job_listings').delete().eq('id',id)
+ : await client.from('job_listings').update({status,updated_at:new Date().toISOString()}).eq('id',id);
+if(result.error){alert((status==='delete'?'Could not delete job: ':'Could not update job: ')+result.error.message);b.disabled=false;return}
+await load();
+});
+document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>{x.classList.toggle('active',x===b);x.classList.toggle('secondary',x!==b)});render()}));
+$('refresh').addEventListener('click',load);
+$('sign-out').addEventListener('click',async()=>{await client.auth.signOut();$('dashboard').classList.add('hidden');$('login-panel').classList.remove('hidden');$('admin-password').value='';$('login-message').textContent='You have signed out.'});
+client.auth.getSession().then(async({data,error})=>{if(error){$('login-message').textContent=error.message;return}if(data.session)await verify(data.session.user)});
+})();
+</script></body></html>
