@@ -1,4 +1,5 @@
 
+
 /* Zunovex Global Jobs: public listing, search and employer submissions */
 (function () {
   'use strict';
@@ -60,8 +61,18 @@
     const category = normalise($('category').value);
 
     const rows = jobs.filter(job => {
+      // Search across all relevant job information.
       const searchableText = [
-        job.job_title, job.company_name, job.description, job.requirements
+        job.job_title,
+        job.company_name,
+        job.country,
+        job.job_location,
+        job.category,
+        job.job_type,
+        job.work_mode,
+        job.salary_text,
+        job.description,
+        job.requirements
       ].map(normalise).join(' ');
 
       return (!keyword || searchableText.includes(keyword)) &&
@@ -211,5 +222,3 @@
 
   load();
 })();
-
-
