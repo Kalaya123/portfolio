@@ -1,5 +1,4 @@
 
-
 /* Zunovex Global Jobs: public listing, search and employer submissions */
 (function () {
   'use strict';
@@ -316,17 +315,55 @@
       submit.textContent = 'Submitting…';
 
       try {
-        const { error } = await client
+        // Save the job and retrieve its ID for the email notification.
+        const { data, error } = await client
           .from('job_listings')
-          .insert([record]);
+          .insert([record])
+          .select('id')
+          .single();
 
         if (error) throw error;
+
+        // The job is saved successfully. Send notifications separately.
+        let notificationWarning = '';
+
+        if (email) {
+          try {
+            const { error: notificationError } =
+              await client.functions.invoke('smart-worker', {
+                body: {
+                  event: 'job_submission_received',
+                  submission_id: data.id
+                }
+              });
+
+            if (notificationError) {
+              console.error(
+                'Job email notification failed:',
+                notificationError
+              );
+              notificationWarning =
+                ' The job was saved, but email notifications could not be sent.';
+            }
+          } catch (notificationError) {
+            console.error(
+              'Job email notification failed:',
+              notificationError
+            );
+            notificationWarning =
+              ' The job was saved, but email notifications could not be sent.';
+          }
+        } else {
+          notificationWarning =
+            ' No application email was provided, so email notifications were not sent.';
+        }
 
         form.reset();
 
         msg(
           $('submit-message'),
-          'Thank you. Your job submission has been received and is Pending manual review. It will appear publicly only after approval.',
+          'Thank you. Your job submission has been received and is Pending manual review. It will appear publicly only after approval.' +
+            notificationWarning,
           'ok'
         );
       } catch (error) {
@@ -346,3 +383,5 @@
 
   load();
 })();
+
+
