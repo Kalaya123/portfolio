@@ -1,4 +1,5 @@
 
+
 /* Zunovex Global Jobs: public listing, search and employer submissions */
 (function () {
   'use strict';
@@ -115,13 +116,19 @@
       const companyWebsite = urlOK(job.company_website);
       const email = clean(job.application_email);
 
-      // Apply Now: use application URL when supplied.
-      // Otherwise, use the employer's application email.
-      const applyButton = applicationLink
-        ? `<a class="btn" href="${esc(applicationLink)}" target="_blank" rel="noopener noreferrer">Apply Now</a>`
-        : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-          ? `<a class="btn" href="mailto:${esc(email)}">Apply Now</a>`
-          : '';
+      // Apply Now: application URL first; Gmail compose if only email exists.
+      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+      const gmailLink = validEmail
+        ? 'https://mail.google.com/mail/?view=cm&fs=1&to=' +
+          encodeURIComponent(email)
+        : '';
+
+      const applyDestination = applicationLink || gmailLink;
+
+      const applyButton = applyDestination
+        ? `<a class="btn" href="${esc(applyDestination)}" target="_blank" rel="noopener noreferrer">Apply Now</a>`
+        : '';
 
       const tags = [
         job.country,
