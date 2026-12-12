@@ -187,6 +187,15 @@
       article.appendChild(link);
     }
 
+        const profileLink = document.createElement('a');
+
+    profileLink.className = 'project-link';
+    profileLink.href =
+      'business-profile.html?id=' + encodeURIComponent(row.id);
+    profileLink.textContent = 'View Business Profile →';
+
+    article.appendChild(profileLink);
+
     return article;
   }
 
