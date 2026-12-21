@@ -1,5 +1,4 @@
 
-
 /* Zunovex public directory: pending submissions + approved public listings. */
 (function () {
   'use strict';
@@ -162,6 +161,21 @@
       featuredBadge.style.cssText =
         'display:inline-flex;align-self:flex-start;margin:0 0 8px;padding:5px 10px;' +
         'border-radius:999px;background:#00D9FF;color:#0A1F44;' +
+        'font-size:11px;font-weight:800;letter-spacing:.04em';
+    }
+
+    // SPONSORED BUSINESS LABEL
+    if (row.is_sponsored === true) {
+      const sponsoredBadge = addText(
+        article,
+        'span',
+        'SPONSORED',
+        'directory-sponsored-badge'
+      );
+
+      sponsoredBadge.style.cssText =
+        'display:inline-flex;align-self:flex-start;margin:0 0 8px;padding:5px 10px;' +
+        'border-radius:999px;background:#0A1F44;color:#FFFFFF;' +
         'font-size:11px;font-weight:800;letter-spacing:.04em';
     }
 
@@ -631,3 +645,5 @@
 
   window.ZUNOVEX_DIRECTORY_CLIENT = client;
 })();
+
+
