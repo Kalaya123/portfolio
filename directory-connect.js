@@ -1,4 +1,5 @@
 
+
 /* Zunovex public directory: pending submissions + approved public listings. */
 (function () {
   'use strict';
@@ -149,7 +150,7 @@
       article.appendChild(img);
     }
 
-    // FEATURED BUSINESS LABEL - added for approved featured businesses.
+    // FEATURED BUSINESS LABEL
     if (row.is_featured === true) {
       const featuredBadge = addText(
         article,
@@ -357,6 +358,7 @@
       })
     );
 
+    // Display all approved businesses in the normal directory.
     [
       {
         grid: byId('directory-grid'),
@@ -381,6 +383,24 @@
 
       runFilters(target.suffix);
     });
+
+    // Display only approved featured businesses in the homepage section.
+    const featuredGrid = byId('featured-business-grid');
+    const featuredEmpty = byId('featured-business-empty');
+
+    if (featuredGrid) {
+      const featuredCards = cards.filter((card, index) =>
+        rows[index]?.is_featured === true
+      );
+
+      featuredGrid.replaceChildren(
+        ...featuredCards.map(card => card.cloneNode(true))
+      );
+
+      if (featuredEmpty) {
+        featuredEmpty.style.display = featuredCards.length ? 'none' : 'block';
+      }
+    }
   }
 
   function setupSubmission() {
@@ -557,8 +577,7 @@
           }
         }
 
-        // Send the customer confirmation after the application and image uploads succeed.
-        // Email failure must not undo or misreport a successfully saved application.
+        // Send customer confirmation after application and image uploads succeed.
         let emailNotice = '';
         const { error: emailError } = await client.functions.invoke('smart-worker', {
           body: {
