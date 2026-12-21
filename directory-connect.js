@@ -1,3 +1,4 @@
+
 /* Zunovex public directory: pending submissions + approved public listings. */
 (function () {
   'use strict';
@@ -148,6 +149,21 @@
       article.appendChild(img);
     }
 
+    // FEATURED BUSINESS LABEL - added for approved featured businesses.
+    if (row.is_featured === true) {
+      const featuredBadge = addText(
+        article,
+        'span',
+        'FEATURED BUSINESS',
+        'directory-featured-badge'
+      );
+
+      featuredBadge.style.cssText =
+        'display:inline-flex;align-self:flex-start;margin:0 0 8px;padding:5px 10px;' +
+        'border-radius:999px;background:#00D9FF;color:#0A1F44;' +
+        'font-size:11px;font-weight:800;letter-spacing:.04em';
+    }
+
     addText(article, 'span', row.category, 'directory-pill');
     addText(article, 'h3', row.business_name);
 
@@ -187,7 +203,7 @@
       article.appendChild(link);
     }
 
-        const profileLink = document.createElement('a');
+    const profileLink = document.createElement('a');
 
     profileLink.className = 'project-link';
     profileLink.href =
