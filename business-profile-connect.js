@@ -1,3 +1,4 @@
+
 /* Zunovex Individual Business Profile */
 (function () {
   'use strict';
@@ -93,6 +94,68 @@
 
     link.href = url;
     link.hidden = false;
+  }
+
+  // Record an analytics event in Supabase.
+  async function recordAnalyticsEvent(businessId, eventType) {
+    try {
+      const { error } = await client
+        .from('business_analytics_events')
+        .insert({
+          business_id: businessId,
+          event_type: eventType
+        });
+
+      if (error) {
+        console.error('Business analytics recording failed:', error);
+      }
+
+      return !error;
+    } catch (error) {
+      console.error('Business analytics error:', error);
+      return false;
+    }
+  }
+
+  // Count only one profile view per business per browsing session.
+  async function recordProfileView(businessId) {
+    const storageKey = 'zunovex_profile_view_' + businessId;
+
+    try {
+      if (sessionStorage.getItem(storageKey)) {
+        return;
+      }
+
+      const recorded = await recordAnalyticsEvent(
+        businessId,
+        'profile_view'
+      );
+
+      if (recorded) {
+        sessionStorage.setItem(storageKey, '1');
+      }
+    } catch (error) {
+      console.error('Profile view tracking error:', error);
+    }
+  }
+
+  // Track clicks on the business contact links.
+  function setupClickTracking(businessId) {
+    const trackingLinks = [
+      ['website-link', 'website_click'],
+      ['phone-link', 'phone_click'],
+      ['email-link', 'email_click']
+    ];
+
+    trackingLinks.forEach(([elementId, eventType]) => {
+      const link = $(elementId);
+
+      if (!link) return;
+
+      link.addEventListener('click', function () {
+        recordAnalyticsEvent(businessId, eventType);
+      });
+    });
   }
 
   async function loadBusinessProfile() {
@@ -202,6 +265,10 @@
         actions.hidden = !hasAction;
       }
 
+      // Start analytics tracking after the approved profile loads.
+      setupClickTracking(business.id);
+      recordProfileView(business.id);
+
       statusBox.hidden = true;
       profileCard.hidden = false;
 
@@ -222,3 +289,4 @@
   loadBusinessProfile();
 
 })();
+
