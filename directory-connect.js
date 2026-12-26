@@ -119,6 +119,22 @@
     return el;
   }
 
+  // A paid benefit is active only while its expiry date is in the future.
+  // A null expiry keeps manually assigned legacy placements active.
+  function isBenefitActive(flag, expiryValue) {
+    if (flag !== true) return false;
+    if (!expiryValue) return true;
+
+    const expiry = new Date(expiryValue).getTime();
+    return Number.isFinite(expiry) && expiry > Date.now();
+  }
+
+  function addBenefitBadge(parent, label, className, styleText) {
+    const badge = addText(parent, 'span', label, className);
+    badge.style.cssText = styleText;
+    return badge;
+  }
+
   function makeCard(row, logoUrl, photoUrl) {
     const article = document.createElement('article');
 
@@ -149,34 +165,41 @@
       article.appendChild(img);
     }
 
-    // FEATURED BUSINESS LABEL
-    if (row.is_featured === true) {
-      const featuredBadge = addText(
+    // BUSINESS PLUS MEMBER LABEL
+    if (row.business_plus_expires_at &&
+        new Date(row.business_plus_expires_at).getTime() > Date.now()) {
+      addBenefitBadge(
         article,
-        'span',
-        'FEATURED BUSINESS',
-        'directory-featured-badge'
-      );
-
-      featuredBadge.style.cssText =
+        'BUSINESS PLUS MEMBER',
+        'directory-business-plus-badge',
         'display:inline-flex;align-self:flex-start;margin:0 0 8px;padding:5px 10px;' +
-        'border-radius:999px;background:#00D9FF;color:#0A1F44;' +
-        'font-size:11px;font-weight:800;letter-spacing:.04em';
+        'border-radius:999px;background:#E3F6FF;color:#0A1F44;' +
+        'border:1px solid #00D9FF;font-size:11px;font-weight:800;letter-spacing:.04em'
+      );
     }
 
-    // SPONSORED BUSINESS LABEL
-    if (row.is_sponsored === true) {
-      const sponsoredBadge = addText(
+    // FEATURED BUSINESS LABEL — hide automatically after expiry.
+    if (isBenefitActive(row.is_featured, row.featured_expires_at)) {
+      addBenefitBadge(
         article,
-        'span',
-        'SPONSORED',
-        'directory-sponsored-badge'
+        'FEATURED BUSINESS',
+        'directory-featured-badge',
+        'display:inline-flex;align-self:flex-start;margin:0 0 8px;padding:5px 10px;' +
+        'border-radius:999px;background:#00D9FF;color:#0A1F44;' +
+        'font-size:11px;font-weight:800;letter-spacing:.04em'
       );
+    }
 
-      sponsoredBadge.style.cssText =
+    // SPONSORED BUSINESS LABEL — hide automatically after expiry.
+    if (isBenefitActive(row.is_sponsored, row.sponsored_expires_at)) {
+      addBenefitBadge(
+        article,
+        'SPONSORED',
+        'directory-sponsored-badge',
         'display:inline-flex;align-self:flex-start;margin:0 0 8px;padding:5px 10px;' +
         'border-radius:999px;background:#0A1F44;color:#FFFFFF;' +
-        'font-size:11px;font-weight:800;letter-spacing:.04em';
+        'font-size:11px;font-weight:800;letter-spacing:.04em'
+      );
     }
 
     addText(article, 'span', row.category, 'directory-pill');
@@ -398,13 +421,16 @@
       runFilters(target.suffix);
     });
 
-    // Display only approved featured businesses in the homepage section.
+    // Display only approved, currently active Featured businesses.
     const featuredGrid = byId('featured-business-grid');
     const featuredEmpty = byId('featured-business-empty');
 
     if (featuredGrid) {
       const featuredCards = cards.filter((card, index) =>
-        rows[index]?.is_featured === true
+        isBenefitActive(
+          rows[index]?.is_featured,
+          rows[index]?.featured_expires_at
+        )
       );
 
       featuredGrid.replaceChildren(
@@ -645,5 +671,4 @@
 
   window.ZUNOVEX_DIRECTORY_CLIENT = client;
 })();
-
 
