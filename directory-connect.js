@@ -1,4 +1,3 @@
-
 /* Zunovex public directory: pending submissions + approved public listings. */
 (function () {
   'use strict';
@@ -441,6 +440,193 @@
         featuredEmpty.style.display = featuredCards.length ? 'none' : 'block';
       }
     }
+
+    await loadBusinessSpotlights(rows);
+  }
+
+  // PUBLIC BUSINESS SPOTLIGHT ARTICLES
+  // Only published articles belonging to approved businesses are displayed.
+  async function loadBusinessSpotlights(approvedRows) {
+    const section = byId('business-spotlight');
+    const grid = byId('business-spotlight-grid');
+    const articleView = byId('spotlight-article-view');
+    const articleContent = byId('spotlight-article-content');
+
+    if (!section || !grid) return;
+
+    const approvedById = new Map(
+      (approvedRows || []).map(row => [String(row.id), row])
+    );
+
+    const { data, error } = await client
+      .from('business_spotlights')
+      .select('id,business_id,title,slug,excerpt,article_body,cover_image_path,published_at')
+      .eq('status', 'published')
+      .order('published_at', { ascending: false });
+
+    if (error) {
+      console.error('Zunovex Business Spotlight load failed:', error);
+      section.hidden = true;
+      return;
+    }
+
+    const articles = (data || []).filter(item =>
+      item && approvedById.has(String(item.business_id))
+    );
+
+    if (!articles.length) {
+      section.hidden = true;
+
+      if (articleView) {
+        articleView.hidden = true;
+      }
+
+      return;
+    }
+
+    section.hidden = false;
+
+    function openArticle(item, business) {
+      if (!articleView || !articleContent) return;
+
+      articleContent.replaceChildren();
+
+      const heading = document.createElement('h1');
+      heading.textContent = item.title || 'Business Spotlight';
+      articleContent.appendChild(heading);
+
+      const businessName = document.createElement('p');
+      businessName.className = 'spotlight-business-name';
+      businessName.textContent = business.business_name || 'Featured business';
+      articleContent.appendChild(businessName);
+
+      if (item.excerpt) {
+        const excerpt = document.createElement('p');
+        excerpt.className = 'spotlight-article-excerpt';
+        excerpt.textContent = item.excerpt;
+        articleContent.appendChild(excerpt);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'spotlight-article-body';
+      body.textContent = item.article_body || '';
+      articleContent.appendChild(body);
+
+      if (item.cover_image_path) {
+        imageUrl(item.cover_image_path).then(url => {
+          if (!url || !articleContent.isConnected) return;
+
+          const cover = document.createElement('img');
+          cover.className = 'spotlight-article-cover';
+          cover.src = url;
+          cover.alt = (item.title || 'Business Spotlight') + ' cover image';
+          cover.loading = 'lazy';
+          cover.referrerPolicy = 'no-referrer';
+
+          articleContent.insertBefore(cover, body);
+        });
+      }
+
+      const businessLink = document.createElement('a');
+      businessLink.className = 'project-link';
+      businessLink.href =
+        'business-profile.html?id=' + encodeURIComponent(business.id);
+      businessLink.textContent = 'View business profile →';
+      articleContent.appendChild(businessLink);
+
+      articleView.hidden = false;
+      section.hidden = true;
+
+      articleView.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+
+      if (item.slug) {
+        history.replaceState(
+          null,
+          '',
+          '#spotlight/' + encodeURIComponent(item.slug)
+        );
+      }
+    }
+
+    const cards = await Promise.all(
+      articles.map(async item => {
+        const business = approvedById.get(String(item.business_id));
+        const card = document.createElement('article');
+
+        card.className = 'spotlight-card';
+
+        if (item.cover_image_path) {
+          const coverUrl = await imageUrl(item.cover_image_path);
+
+          if (coverUrl) {
+            const img = document.createElement('img');
+            img.src = coverUrl;
+            img.alt = (item.title || 'Business Spotlight') + ' cover image';
+            img.loading = 'lazy';
+            img.referrerPolicy = 'no-referrer';
+
+            card.appendChild(img);
+          }
+        }
+
+        addText(
+          card,
+          'p',
+          business.business_name || 'Featured business',
+          'spotlight-business-name'
+        );
+
+        addText(
+          card,
+          'h3',
+          item.title || 'Business Spotlight'
+        );
+
+        if (item.excerpt) {
+          addText(card, 'p', item.excerpt);
+        }
+
+        const link = document.createElement('a');
+
+        link.className = 'spotlight-read-link';
+        link.href = item.slug
+          ? '#spotlight/' + encodeURIComponent(item.slug)
+          : '#business-spotlight';
+        link.textContent = 'Read Article →';
+
+        link.addEventListener('click', event => {
+          event.preventDefault();
+          openArticle(item, business);
+        });
+
+        card.appendChild(link);
+
+        return card;
+      })
+    );
+
+    grid.replaceChildren(...cards);
+
+    const backLink = byId('spotlight-back-link');
+
+    if (backLink) {
+      backLink.addEventListener('click', event => {
+        event.preventDefault();
+
+        articleView.hidden = true;
+        section.hidden = false;
+
+        history.replaceState(null, '', '#business-spotlight');
+
+        section.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start'
+        });
+      });
+    }
   }
 
   function setupSubmission() {
@@ -619,6 +805,7 @@
 
         // Send customer confirmation after application and image uploads succeed.
         let emailNotice = '';
+
         const { error: emailError } = await client.functions.invoke('smart-worker', {
           body: {
             event: 'submission_received',
@@ -628,6 +815,7 @@
 
         if (emailError) {
           console.error('Zunovex confirmation email failed:', emailError);
+
           emailNotice =
             ' Your application is saved, but we could not send the confirmation email. Please contact the directory administrator if needed.';
         }
@@ -671,4 +859,3 @@
 
   window.ZUNOVEX_DIRECTORY_CLIENT = client;
 })();
-
