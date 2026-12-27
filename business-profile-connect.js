@@ -404,11 +404,48 @@
     );
   }
 
+  // Display the same active membership and placement badges as the directory card.
+  // Legacy featured/sponsored flags without expiry remain active for compatibility.
+  function isBenefitActive(flag, expiryValue) {
+    if (flag !== true) return false;
+    if (!expiryValue) return true;
+
+    const expiry = new Date(expiryValue).getTime();
+
+    return Number.isFinite(expiry) && expiry > Date.now();
+  }
+
+  function renderBusinessBadges(business) {
+    const businessPlusBadge = $('business-plus-badge');
+    const featuredBadge = $('featured-badge');
+    const sponsoredBadge = $('sponsored-badge');
+
+    if (businessPlusBadge) {
+      businessPlusBadge.hidden = !isPremiumActive({
+        premium_profile_expires_at: business.business_plus_expires_at
+      });
+    }
+
+    if (featuredBadge) {
+      featuredBadge.hidden = !isBenefitActive(
+        business.is_featured,
+        business.featured_expires_at
+      );
+    }
+
+    if (sponsoredBadge) {
+      sponsoredBadge.hidden = !isBenefitActive(
+        business.is_sponsored,
+        business.sponsored_expires_at
+      );
+    }
+  }
+
   // Only render Premium Profile content while the plan is active.
   async function renderPremiumProfile(business) {
     const active = isPremiumActive(business);
 
-    const badge = $('premium-profile-badge');
+    const badge = $('premium-badge');
 
     if (badge) {
       badge.hidden = !active;
@@ -530,6 +567,9 @@
         photoUrl,
         (business.business_name || 'Business') + ' photo'
       );
+
+      // Match the active membership and placement badges shown on directory cards.
+      renderBusinessBadges(business);
 
       // Render Premium Profile content only if the plan is active.
       await renderPremiumProfile(business);
