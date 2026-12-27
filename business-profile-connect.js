@@ -1,4 +1,3 @@
-
 /* Zunovex Individual Business Profile */
 (function () {
   'use strict';
@@ -9,6 +8,11 @@
 
   const statusBox = $('profile-status');
   const profileCard = $('business-profile');
+
+  if (!statusBox || !profileCard) {
+    console.error('Business profile HTML elements are missing.');
+    return;
+  }
 
   if (
     !window.supabase ||
@@ -27,7 +31,10 @@
 
   function setText(id, value) {
     const element = $(id);
-    if (element) element.textContent = value || '';
+
+    if (element) {
+      element.textContent = value || '';
+    }
   }
 
   function showDetail(wrapperId, valueId, value) {
@@ -41,7 +48,7 @@
   }
 
   function validHttpsUrl(value) {
-    if (!value) return '';
+    if (!value || typeof value !== 'string') return '';
 
     try {
       const url = new URL(value);
@@ -54,8 +61,20 @@
     }
   }
 
+  function isPremiumActive(business) {
+    if (!business || !business.premium_profile_expires_at) {
+      return false;
+    }
+
+    const expiry = new Date(
+      business.premium_profile_expires_at
+    ).getTime();
+
+    return Number.isFinite(expiry) && expiry > Date.now();
+  }
+
   async function getImageUrl(path) {
-    if (!path) return '';
+    if (!path || typeof path !== 'string') return '';
 
     const externalUrl = validHttpsUrl(path);
 
@@ -94,6 +113,32 @@
 
     link.href = url;
     link.hidden = false;
+  }
+
+  function showPremiumSection(id, hasContent) {
+    const section = $(id);
+
+    if (section) {
+      section.hidden = !hasContent;
+    }
+  }
+
+  function parseArray(value) {
+    if (Array.isArray(value)) {
+      return value;
+    }
+
+    if (typeof value === 'string') {
+      try {
+        const parsed = JSON.parse(value);
+
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    return [];
   }
 
   // Record an analytics event in Supabase.
@@ -158,13 +203,256 @@
     });
   }
 
+  // Display Premium Profile introduction.
+  function renderPremiumIntro(business) {
+    const intro = business.profile_intro;
+
+    if (!intro || typeof intro !== 'string' || !intro.trim()) {
+      return;
+    }
+
+    setText('business-premium-intro', intro.trim());
+
+    showPremiumSection(
+      'premium-intro-section',
+      true
+    );
+  }
+
+  // Display Premium Profile services.
+  function renderPremiumServices(business) {
+    const services = parseArray(business.profile_services);
+
+    const list = $('business-services');
+
+    if (!list) return;
+
+    list.replaceChildren();
+
+    services.forEach(service => {
+      let serviceText = '';
+
+      if (typeof service === 'string') {
+        serviceText = service.trim();
+      } else if (service && typeof service.name === 'string') {
+        serviceText = service.name.trim();
+      }
+
+      if (!serviceText) return;
+
+      const item = document.createElement('li');
+
+      item.textContent = serviceText;
+
+      list.appendChild(item);
+    });
+
+    showPremiumSection(
+      'premium-services-section',
+      list.children.length > 0
+    );
+  }
+
+  // Display Premium Profile gallery images.
+  async function renderPremiumGallery(business) {
+    const paths = parseArray(
+      business.additional_image_paths
+    );
+
+    const gallery = $('business-gallery');
+
+    if (!gallery) return;
+
+    gallery.replaceChildren();
+
+    const validPaths = paths.filter(path => {
+      return typeof path === 'string' && path.trim();
+    });
+
+    if (!validPaths.length) {
+      showPremiumSection(
+        'premium-gallery-section',
+        false
+      );
+
+      return;
+    }
+
+    const imageUrls = await Promise.all(
+      validPaths.map(path => getImageUrl(path))
+    );
+
+    imageUrls.forEach((url, index) => {
+      if (!url) return;
+
+      const image = document.createElement('img');
+
+      image.src = url;
+      image.alt =
+        (business.business_name || 'Business') +
+        ' gallery image ' +
+        (index + 1);
+
+      image.loading = 'lazy';
+
+      image.onerror = function () {
+        image.remove();
+      };
+
+      gallery.appendChild(image);
+    });
+
+    showPremiumSection(
+      'premium-gallery-section',
+      gallery.children.length > 0
+    );
+  }
+
+  // Display Premium Profile website links.
+  function renderPremiumLinks(business) {
+    const links = parseArray(business.website_links);
+
+    const container = $('business-website-links');
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    links.forEach(item => {
+      if (!item || typeof item !== 'object') return;
+
+      const url = validHttpsUrl(item.url);
+
+      if (!url) return;
+
+      const link = document.createElement('a');
+
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent =
+        typeof item.label === 'string' && item.label.trim()
+          ? item.label.trim()
+          : 'Visit link';
+
+      container.appendChild(link);
+    });
+
+    showPremiumSection(
+      'premium-links-section',
+      container.children.length > 0
+    );
+  }
+
+  // Display Premium Profile portfolio items.
+  function renderPremiumPortfolio(business) {
+    const items = parseArray(business.portfolio_items);
+
+    const container = $('business-portfolio');
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    items.forEach(item => {
+      if (!item || typeof item !== 'object') return;
+
+      const card = document.createElement('div');
+
+      card.className = 'portfolio-item';
+
+      if (typeof item.title === 'string' && item.title.trim()) {
+        const heading = document.createElement('h3');
+
+        heading.textContent = item.title.trim();
+
+        card.appendChild(heading);
+      }
+
+      if (
+        typeof item.description === 'string' &&
+        item.description.trim()
+      ) {
+        const description = document.createElement('p');
+
+        description.textContent = item.description.trim();
+
+        card.appendChild(description);
+      }
+
+      const url = validHttpsUrl(item.url);
+
+      if (url) {
+        const link = document.createElement('a');
+
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'View project ↗';
+
+        card.appendChild(link);
+      }
+
+      if (card.children.length) {
+        container.appendChild(card);
+      }
+    });
+
+    showPremiumSection(
+      'premium-portfolio-section',
+      container.children.length > 0
+    );
+  }
+
+  // Only render Premium Profile content while the plan is active.
+  async function renderPremiumProfile(business) {
+    const active = isPremiumActive(business);
+
+    const badge = $('premium-profile-badge');
+
+    if (badge) {
+      badge.hidden = !active;
+    }
+
+    const premiumSections = [
+      'premium-intro-section',
+      'premium-services-section',
+      'premium-gallery-section',
+      'premium-links-section',
+      'premium-portfolio-section'
+    ];
+
+    if (!active) {
+      premiumSections.forEach(id => {
+        const section = $(id);
+
+        if (section) {
+          section.hidden = true;
+        }
+      });
+
+      return;
+    }
+
+    renderPremiumIntro(business);
+    renderPremiumServices(business);
+    renderPremiumLinks(business);
+    renderPremiumPortfolio(business);
+
+    await renderPremiumGallery(business);
+  }
+
   async function loadBusinessProfile() {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(
+      window.location.search
+    );
+
     const businessId = params.get('id');
 
     if (!businessId) {
       statusBox.textContent =
         'No business was selected. Please return to the Business Directory and select a business.';
+
       return;
     }
 
@@ -182,6 +470,7 @@
       if (!business) {
         statusBox.textContent =
           'This business profile could not be found. It may no longer be available in the approved directory.';
+
         return;
       }
 
@@ -195,7 +484,11 @@
       ].filter(Boolean).join(' · ');
 
       setText('business-location', location);
-      setText('business-description', business.description);
+
+      setText(
+        'business-description',
+        business.description
+      );
 
       showDetail(
         'hours-wrap',
@@ -238,6 +531,9 @@
         (business.business_name || 'Business') + ' photo'
       );
 
+      // Render Premium Profile content only if the plan is active.
+      await renderPremiumProfile(business);
+
       const website = validHttpsUrl(business.website);
       const email = business.business_email || '';
       const phone = business.phone || '';
@@ -261,19 +557,26 @@
       const actions = $('profile-actions');
 
       if (actions) {
-        const hasAction = Boolean(website || email || phone);
+        const hasAction = Boolean(
+          website || email || phone
+        );
+
         actions.hidden = !hasAction;
       }
 
       // Start analytics tracking after the approved profile loads.
       setupClickTracking(business.id);
+
       recordProfileView(business.id);
 
       statusBox.hidden = true;
       profileCard.hidden = false;
 
     } catch (error) {
-      console.error('Zunovex business profile error:', error);
+      console.error(
+        'Zunovex business profile error:',
+        error
+      );
 
       statusBox.textContent =
         'We could not load this business profile. Please refresh the page and try again.';
@@ -289,4 +592,3 @@
   loadBusinessProfile();
 
 })();
-
